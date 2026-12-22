@@ -1,0 +1,47 @@
+# G1: Multi-instance WebSocket scaling with Redis Pub/Sub + Nginx load balancer
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  app-1:
+    build: .
+    environment:
+      - PORT=3000
+      - INSTANCE_ID=krikbuzz-1
+      - REDIS_URL=redis://redis:6379
+      - SIMULATOR_ENABLED=true
+      - DB_PATH=/data/krikbuzz.db
+      - JWT_SECRET=dev-shared-secret-change-in-prod
+    volumes:
+      - shared-data:/data
+    depends_on:
+      - redis
+
+  app-2:
+    build: .
+    environment:
+      - PORT=3000
+      - INSTANCE_ID=krikbuzz-2
+      - REDIS_URL=redis://redis:6379
+      - SIMULATOR_ENABLED=false
+      - DB_PATH=/data/krikbuzz.db
+      - JWT_SECRET=dev-shared-secret-change-in-prod
+    volumes:
+      - shared-data:/data
+    depends_on:
+      - redis
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app-1
+      - app-2
+
+volumes:
+  shared-data:
