@@ -69,8 +69,14 @@ export function useMatchSocket({ matchId, onLiveWicket, onPredictionsScored }: O
         return;
       }
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeqRef.current}`;
+      const configuredWs = (import.meta.env.VITE_WS_URL || '').replace(/\/+$/, '');
+      const configuredApi = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+      const wsBase = configuredWs
+        ? configuredWs
+        : configuredApi
+          ? configuredApi.replace(/^http/, 'ws')
+          : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+      const url = `${wsBase}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeqRef.current}`;
       setStatus(retryRef.current > 0 ? 'reconnecting' : 'connecting');
 
       ws = new WebSocket(url);

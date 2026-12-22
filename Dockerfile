@@ -1,11 +1,11 @@
-FROM node:22-alpine AS web-build
+FROM node:24-alpine AS web-build
 WORKDIR /app/web
 COPY web/package*.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM node:22-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 COPY server/package*.json ./server/
 RUN npm --prefix server ci --omit=dev
