@@ -2,6 +2,14 @@
 
 A real-time, mobile-first cricket match centre with AI commentary, grounded match Q&A, over-by-over predictions, a live leaderboard, moderated fan chat, offline PWA scorecard support, wicket push notifications, and voice "Ask the Match".
 
+## Live Demo & Test Logins
+
+- **Live app**: https://krikbuzz-live-api-c3my.onrender.com *(Render free tier; first load after ~15 min idle may take ~50s to wake up)*
+- **GitHub repo**: https://github.com/dillibabu63/Krikbuzz
+- **Architecture doc**: [ARCHITECTURE.md](ARCHITECTURE.md)
+- **Admin test login** (manual ball simulation deck): `admin@krikbuzz.live` / `Admin@1234`
+- **Fan test login**: Sign up with any email/password via **Sign in → Sign up** (public signup always creates role `fan`).
+
 ## Quick Start
 
 Requires **Node.js >= 22.5** (built-in `node:sqlite` — zero database setup required).
@@ -54,21 +62,28 @@ Express API + WebSocket Hub (Node.js + ws) ──┼── EventBus (In-Memory o
 | `POST /api/matches/:id/ask` | Optional | `{ question }` → `{ answer, grounded, refused, source }` |
 | `POST /api/matches/:id/simulate` | Admin | `401` unauth, `403` fan, `201` admin. Simulates next ball, custom outcome, `count`, or `action: "reset"` |
 
-## Features Checklist
+## Feature Status
 
-- **M1 Auth & Roles**: Salted `scrypt` password hashing with `timingSafeEqual`, HMAC-SHA256 JWTs, server-enforced `fan` and `admin` roles.
-- **M2 Live Feed & Scorecard**: Monotonic `seq` stored transactionally in SQLite; runs, wickets, legal-only overs (`0.1`–`0.6`→`1.0`), CRR, target, RRR, batters, bowlers, extras, fall of wickets, and Manhattan chart.
-- **M3 Realtime & Replay**: Native `ws` fan-out (< 1s for 50+ concurrent clients) with buffer-while-replaying reconnect protocol (zero gaps, zero duplicates).
-- **M4 Predictions & Leaderboard**: Pre-over bucket predictions (`0-5`, `6-10`, `11+`), locked on ball 1, DB `UNIQUE` constraint preventing double predictions, auto-scored (`10`/`3`/`0`), live leaderboard updates over WS.
-- **M5 Fan Chat**: Realtime chat per match, 5 msgs / 10s sliding-window rate limiter (`429`), deterministic obfuscation-aware + optional LLM moderation (`422`).
-- **M6 AI Features**: (a) Non-blocking async 1-line ball commentary from ball data only; (b) Grounded "Ask the Match" with topic pre-screening, strict JSON facts prompt, and post-generation numeric verification.
-- **M7 Product Quality**: Mobile-first dark broadcast UI, bottom tab nav on mobile, 2-column stadium grid on desktop, loading/empty/error states, ARIA live regions, keyboard focus rings, skip link.
-- **G1 Multi-Instance Scaling**: `EventBus` swaps seamlessly between in-memory and Redis Pub/Sub (`REDIS_URL`). Run `docker compose up --build` to launch 2 app instances behind Nginx + Redis.
-- **G2 AI Innings Summary**: 3 grounded highlights automatically generated and broadcast when each innings ends.
-- **Bonus Features**:
-  - **Offline PWA Scorecard**: `manifest.json` + Service Worker (`sw.js`) caches app shell & latest scorecard snapshot.
-  - **Wicket Push Notifications**: Opt-in browser notification alerts for live wickets (never fired during replay).
-  - **Voice "Ask the Match"**: Web Speech API microphone input + optional text-to-speech reply toggle.
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| **M1** Auth & roles (`fan` / `admin`) | Implemented & tested | Salted `scrypt` (`timingSafeEqual`), HMAC-SHA256 JWT, server-enforced roles |
+| **M2** Live feed & scorecard | Implemented & tested | Monotonic `seq` stored transactionally in SQLite; legal-only overs, CRR/target/RRR, extras, FoW |
+| **M3** Realtime & reconnect replay | Implemented & tested | Native `ws` fan-out (< 1s for 50 concurrent clients) + buffer-before-replay with zero gaps/duplicates |
+| **M4** Predictions & leaderboard | Implemented & tested | `0-5`, `6-10`, `11+`, locked on ball 1, DB `UNIQUE` constraint, `10`/`3`/`0` scoring, live WS leaderboard |
+| **M5** Fan chat | Implemented & tested | Realtime chat, 5 msgs / 10s sliding-window rate limiter (`429`), abuse/spam moderation (`422`) |
+| **M6** AI commentary & Ask the Match | Implemented & tested | Non-blocking 1-line commentary + grounded QA with numeric guardrails & refusals; supports Gemini/Groq/OpenRouter/OpenAI via `.env` with built-in grounded deterministic engine when no key is set |
+| **M7** Product quality | Implemented & built | Mobile-first dark broadcast UI, loading/empty/error states, keyboard focus rings, ARIA live regions |
+| **G1** Multi-instance Redis scaling | Implemented (Docker config) | `EventBus` switches to Redis Pub/Sub via `REDIS_URL`; `docker-compose.yml` + `nginx.conf` provided |
+| **G2** AI innings summary | Implemented & tested | 3 grounded highlights automatically generated and broadcast when each innings finishes |
+| **Bonus** Offline PWA scorecard | Implemented & built | `manifest.json`, `sw.js`, cached scorecard fallback |
+| **Bonus** Push notifications for wickets | Implemented & built | Opt-in browser notification alerts for live wickets (skipped during replay) |
+| **Bonus** Voice "Ask the Match" | Implemented & built | Web Speech API mic input + optional read-aloud toggle (Chrome/Edge) |
+
+## AI Usage Log
+
+- **Development assistance**: Used an AI coding assistant (Antigravity / Gemini) to scaffold the Express + `ws` + `node:sqlite` backend, React + Vite + Tailwind PWA frontend, unit/contract/realtime tests, `ARCHITECTURE.md`, and Render/Vercel deployment configs.
+- **Verification**: All code was built and verified locally (`npm run build`, `npm test` — 14/14 passing) and smoke-tested live on Render (`https://krikbuzz-live-api-c3my.onrender.com`). Bugs caught and fixed during verification included masked profanity regex matching, regex word-boundary stems in Q&A, explicit `null` coercion for `node:sqlite` bound parameters, and Vite `import.meta.env` TypeScript types.
+- **Runtime AI design**: No external LLM API key is committed or required; the live deployment runs the grounded deterministic engine by default and switches seamlessly to Gemini, Groq, OpenRouter, or OpenAI when an API key is configured in `.env`.
 
 ## Testing
 
