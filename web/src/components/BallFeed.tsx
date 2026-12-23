@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { BallEvent, InningsSummary } from '../types';
 import { InningsSummaryCard } from './InningsSummaryCard';
@@ -5,6 +6,15 @@ import { InningsSummaryCard } from './InningsSummaryCard';
 interface BallFeedProps {
   balls: BallEvent[];
   summaries: InningsSummary[];
+}
+
+type FeedFilter = 'all' | 'wickets' | 'boundaries' | 'extras';
+
+function matchesFilter(ball: BallEvent, filter: FeedFilter) {
+  if (filter === 'wickets') return ball.isWicket;
+  if (filter === 'boundaries') return ball.runsOffBat === 4 || ball.runsOffBat === 6;
+  if (filter === 'extras') return ball.extras > 0 || ball.extraType !== null;
+  return true;
 }
 
 function badgeClass(ball: BallEvent) {
@@ -19,12 +29,65 @@ function badgeClass(ball: BallEvent) {
 }
 
 export function BallFeed({ balls, summaries }: BallFeedProps) {
+  const [filter, setFilter] = useState<FeedFilter>('all');
+
+  const counts = useMemo(
+    () => ({
+      all: balls.length,
+      wickets: balls.filter((b) => matchesFilter(b, 'wickets')).length,
+      boundaries: balls.filter((b) => matchesFilter(b, 'boundaries')).length,
+      extras: balls.filter((b) => matchesFilter(b, 'extras')).length,
+    }),
+    [balls]
+  );
+
+  const visibleBalls = useMemo(
+    () => (filter === 'all' ? balls : balls.filter((b) => matchesFilter(b, filter))),
+    [balls, filter]
+  );
+
+  const filterChips: { id: FeedFilter; label: string; activeCls: string }[] = [
+    { id: 'all', label: 'All', activeCls: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200' },
+    { id: 'wickets', label: 'Wickets', activeCls: 'border-rose-500/50 bg-rose-500/15 text-rose-200' },
+    { id: 'boundaries', label: '4s & 6s', activeCls: 'border-purple-500/50 bg-purple-500/15 text-purple-200' },
+    { id: 'extras', label: 'Extras', activeCls: 'border-amber-500/50 bg-amber-500/15 text-amber-200' },
+  ];
+
   return (
     <div className="space-y-3" aria-label="Ball-by-ball commentary feed">
       {/* Inline AI Innings Summaries (G2) */}
       {summaries.map((s) => (
         <InningsSummaryCard key={s.id} summary={s} />
       ))}
+
+      {/* Quick filter chips */}
+      {balls.length > 0 && (
+        <div
+          className="scrollbar-thin flex items-center gap-1.5 overflow-x-auto pb-0.5"
+          role="group"
+          aria-label="Filter ball-by-ball commentary"
+        >
+          {filterChips.map((chip) => {
+            const active = filter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(chip.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                  active
+                    ? chip.activeCls
+                    : 'border-slate-800 bg-pitch-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                }`}
+              >
+                <span>{chip.label}</span>
+                <span className="font-mono text-[10px] opacity-80">{counts[chip.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {balls.length === 0 ? (
         <div className="card-glass rounded-2xl p-8 text-center">
@@ -33,11 +96,25 @@ export function BallFeed({ balls, summaries }: BallFeedProps) {
             Balls stream in real time with grounded AI commentary as soon as they are bowled.
           </p>
         </div>
+      ) : visibleBalls.length === 0 ? (
+        <div className="card-glass rounded-2xl p-6 text-center">
+          <p className="text-sm font-medium text-slate-300">
+            No {filter === 'boundaries' ? 'boundaries' : filter} recorded yet in this feed.
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilter('all')}
+            className="mt-2 text-xs font-semibold text-emerald-400 hover:underline"
+          >
+            Show all deliveries
+          </button>
+        </div>
       ) : (
         <div className="space-y-2" role="log" aria-live="polite" aria-relevant="additions">
-          {balls.map((ball, idx) => {
-            const nextBall = balls[idx + 1];
+          {visibleBalls.map((ball, idx) => {
+            const nextBall = visibleBalls[idx + 1];
             const isOverBoundary =
+              filter === 'all' &&
               nextBall &&
               (nextBall.overNumber !== ball.overNumber || nextBall.innings !== ball.innings);
 
