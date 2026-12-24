@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Scorecard } from '../types';
 
 interface ScorecardViewProps {
@@ -7,6 +7,13 @@ interface ScorecardViewProps {
 
 export function ScorecardView({ scorecard }: ScorecardViewProps) {
   const [selectedInn, setSelectedInn] = useState<1 | 2>(scorecard?.currentInnings || 1);
+
+  // Follow match transitions when a new innings starts or a demo cycle resets
+  useEffect(() => {
+    if (scorecard?.currentInnings) {
+      setSelectedInn(scorecard.currentInnings);
+    }
+  }, [scorecard?.matchId, scorecard?.cycle, scorecard?.currentInnings]);
 
   if (!scorecard) {
     return (
@@ -18,6 +25,8 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
 
   const inn = selectedInn === 2 ? scorecard.innings2 : scorecard.innings1;
   const maxOverRuns = Math.max(12, ...inn.oversBreakdown.map((o) => o.runs));
+  const topScorerRuns = inn.batters.length > 0 ? Math.max(...inn.batters.map((b) => b.runs)) : 0;
+  const topWickets = inn.bowlers.length > 0 ? Math.max(...inn.bowlers.map((b) => b.wickets)) : 0;
 
   return (
     <div className="space-y-3" aria-label="Full match scorecard">
@@ -69,12 +78,21 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/50">
-                {inn.batters.map((b) => (
+                {inn.batters.map((b) => {
+                  const isTop = topScorerRuns > 0 && b.runs === topScorerRuns;
+                  return (
                   <tr key={b.name} className="hover:bg-slate-800/30">
                     <td className="px-4 py-2">
-                      <div className="font-semibold text-white">
-                        {b.name}
-                        {!b.out && <span className="ml-1 text-emerald-400">*</span>}
+                      <div className="flex items-center gap-1.5 font-semibold text-white">
+                        <span>
+                          {b.name}
+                          {!b.out && <span className="ml-1 text-emerald-400">*</span>}
+                        </span>
+                        {isTop && (
+                          <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold uppercase text-emerald-300">
+                            Top
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] text-slate-500">{b.dismissal}</div>
                     </td>
@@ -84,7 +102,8 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
                     <td className="px-2 py-2 text-right font-mono text-slate-400">{b.sixes}</td>
                     <td className="px-4 py-2 text-right font-mono text-slate-300">{b.strikeRate}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -120,15 +139,27 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/50">
-                {inn.bowlers.map((b) => (
+                {inn.bowlers.map((b) => {
+                  const isBest = topWickets > 0 && b.wickets === topWickets;
+                  return (
                   <tr key={b.name} className="hover:bg-slate-800/30">
-                    <td className="px-4 py-2 font-semibold text-white">{b.name}</td>
+                    <td className="px-4 py-2 font-semibold text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        {b.name}
+                        {isBest && (
+                          <span className="rounded bg-rose-500/20 px-1 py-0.5 text-[9px] font-bold uppercase text-rose-300">
+                            Best
+                          </span>
+                        )}
+                      </span>
+                    </td>
                     <td className="px-2 py-2 text-right font-mono text-slate-300">{b.overs}</td>
                     <td className="px-2 py-2 text-right font-mono text-slate-300">{b.runsConceded}</td>
                     <td className="px-2 py-2 text-right font-mono font-bold text-rose-300">{b.wickets}</td>
                     <td className="px-4 py-2 text-right font-mono text-slate-300">{b.economy}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -138,9 +169,22 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
       {/* Over-by-over Manhattan chart */}
       {inn.oversBreakdown.length > 0 && (
         <section className="card-glass rounded-2xl p-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Runs per Over
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Runs per Over
+            </h3>
+            <div className="flex items-center gap-3 text-[10px] text-slate-400" aria-hidden="true">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-rose-400" /> Wicket
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-emerald-400" /> 11+ runs
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-sky-400" /> Regular
+              </span>
+            </div>
+          </div>
           <div className="mt-3 flex h-28 items-end gap-2">
             {inn.oversBreakdown.map((ov) => {
               const pct = Math.max(8, (ov.runs / maxOverRuns) * 100);
