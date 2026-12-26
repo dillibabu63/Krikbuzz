@@ -10,9 +10,12 @@ interface ChatPanelProps {
   onOpenAuth: () => void;
 }
 
+const QUICK_CHEERS = ['What a shot!', 'Huge SIX!', 'What a wicket!', 'Come on!'];
+
 export function ChatPanel({ messages, user, onSend, onOpenAuth }: ChatPanelProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
   const [notice, setNotice] = useState<{ type: 'moderated' | 'rate' | 'error'; text: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -20,14 +23,21 @@ export function ChatPanel({ messages, user, onSend, onOpenAuth }: ChatPanelProps
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSec]);
+
+  async function sendMessage(rawText: string) {
     if (!user) {
       onOpenAuth();
       return;
     }
-    const clean = text.trim();
-    if (!clean) return;
+    const clean = rawText.trim();
+    if (!clean || cooldownSec > 0) return;
     setSending(true);
     setNotice(null);
     try {
@@ -38,6 +48,8 @@ export function ChatPanel({ messages, user, onSend, onOpenAuth }: ChatPanelProps
         if (err.status === 422) {
           setNotice({ type: 'moderated', text: err.message });
         } else if (err.status === 429) {
+          const retrySec = Number(err.data?.retryAfterSec) || 5;
+          setCooldownSec(retrySec);
           setNotice({ type: 'rate', text: err.message });
         } else {
           setNotice({ type: 'error', text: err.message });
@@ -48,6 +60,11 @@ export function ChatPanel({ messages, user, onSend, onOpenAuth }: ChatPanelProps
     } finally {
       setSending(false);
     }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    await sendMessage(text);
   }
 
   return (
@@ -132,6 +149,26 @@ export function ChatPanel({ messages, user, onSend, onOpenAuth }: ChatPanelProps
         </div>
       )}
 
+      {/* Quick cheer chips */}
+      {user && (
+        <div
+          className="scrollbar-thin flex items-center gap-1.5 overflow-x-auto border-t border-slate-800/70 bg-pitch-900/40 px-2.5 py-2"
+          aria-label="Quick chat reactions"
+        >
+          {QUICK_CHEERS.map((cheer) => (
+            <button
+              key={cheer}
+              type="button"
+              disabled={sending || cooldownSec > 0}
+              onClick={() => sendMessage(cheer)}
+              className="shrink-0 rounded-full border border-slate-700/80 bg-pitch-950/70 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/50 hover:text-emerald-200 disabled:opacity-45"
+            >
+              {cheer}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Composer */}
       <form
         onSubmit={handleSubmit}
@@ -140,22 +177,44 @@ export function ChatPanel({ messages, user, onSend, onOpenAuth }: ChatPanelProps
         <label htmlFor="chat-input" className="sr-only">
           Send a chat message
         </label>
-        <input
-          id="chat-input"
-          type="text"
-          maxLength={300}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={user ? 'Say something to the stadium…' : 'Sign in to join fan chat'}
-          className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-pitch-950 px-3 py-2 text-xs text-white placeholder:text-slate-500"
-        />
+        <div className="relative min-w-0 flex-1">
+          <input
+            id="chat-input"
+            type="text"
+            maxLength={300}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={
+              !user
+                ? 'Sign in to join fan chat'
+                : cooldownSec > 0
+                  ? `Cooldown… ${cooldownSec}s`
+                  : 'Say something to the stadium…'
+            }
+            className="w-full rounded-xl border border-slate-700 bg-pitch-950 px-3 py-2 pr-12 text-xs text-white placeholder:text-slate-500"
+          />
+          {text.length > 0 && (
+            <span
+              className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] ${
+                text.length >= 260 ? 'text-amber-300' : 'text-slate-500'
+              }`}
+              aria-hidden="true"
+            >
+              {text.length}/300
+            </span>
+          )}
+        </div>
         <button
           type="submit"
-          disabled={sending || (Boolean(user) && !text.trim())}
-          aria-label={user ? 'Send message' : 'Sign in to chat'}
+          disabled={sending || cooldownSec > 0 || (Boolean(user) && !text.trim())}
+          aria-label={cooldownSec > 0 ? `Wait ${cooldownSec} seconds` : user ? 'Send message' : 'Sign in to chat'}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:opacity-45"
         >
-          <Send className="h-4 w-4" />
+          {cooldownSec > 0 ? (
+            <span className="font-mono text-[11px] font-bold">{cooldownSec}</span>
+          ) : (
+            <Send className="h-4 w-4" />
+          )}
         </button>
       </form>
     </section>
