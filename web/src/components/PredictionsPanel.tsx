@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Lock, Target } from 'lucide-react';
 import { ApiError } from '../api';
 import type { Prediction, PredictionBucket, Scorecard, User } from '../types';
@@ -41,6 +41,24 @@ export function PredictionsPanel({
             p.over === nextOver
         )
       : undefined;
+
+  const summary = useMemo(() => {
+    let points = 0;
+    let exact = 0;
+    let near = 0;
+    let pending = 0;
+    for (const p of predictions) {
+      if (p.status === 'pending') {
+        pending += 1;
+      } else {
+        const pts = p.points ?? 0;
+        points += pts;
+        if (pts === 10) exact += 1;
+        else if (pts === 3) near += 1;
+      }
+    }
+    return { points, exact, near, pending };
+  }, [predictions]);
 
   async function handleLockIn() {
     if (!user) {
@@ -162,9 +180,29 @@ export function PredictionsPanel({
 
       {/* Prediction history */}
       <div className="card-glass rounded-2xl p-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Your Predictions
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Your Predictions
+          </h3>
+          {user && predictions.length > 0 && (
+            <div className="flex items-center gap-1.5 font-mono text-[10px]" aria-label="Your prediction summary">
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 font-bold text-white">
+                {summary.points} pts
+              </span>
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                {summary.exact} exact
+              </span>
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                {summary.near} near
+              </span>
+              {summary.pending > 0 && (
+                <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-300">
+                  {summary.pending} live
+                </span>
+              )}
+            </div>
+          )}
+        </div>
         {!user ? (
           <p className="mt-2 text-xs text-slate-500">Sign in to track your predictions and points.</p>
         ) : predictions.length === 0 ? (
